@@ -62,6 +62,8 @@ make test | make lint | make stan | make ci
 
 ## Lesson plan
 
+Step-by-step student exercises (in Latvian): [exercises/lv.md](exercises/lv.md)
+
 | # | Topic | Students do |
 |---|---|---|
 | 1 | Containers | Read `app/Dockerfile`: stages, layers, caching. `make prod-build`, `docker images`, `docker history` |

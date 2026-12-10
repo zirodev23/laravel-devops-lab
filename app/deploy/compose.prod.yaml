@@ -1,0 +1,42 @@
+# Production stack. The deploy pipeline copies this file to the server
+# as ~/app/compose.yaml and writes ~/app/.env with IMAGE, APP_KEY, DB_PASSWORD...
+name: laravel
+
+services:
+  app:
+    image: ${IMAGE:?IMAGE is not set}
+    restart: unless-stopped
+    ports:
+      - "80:8000"
+    environment:
+      APP_NAME: Laravel
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?APP_KEY is not set}
+      APP_URL: ${APP_URL:-http://localhost}
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: laravel
+      DB_USERNAME: laravel
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is not set}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: laravel
+      POSTGRES_USER: laravel
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is not set}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U laravel"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  db-data:

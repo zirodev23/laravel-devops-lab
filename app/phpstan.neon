@@ -1,0 +1,10 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/
+        - routes/
+        - database/
+    # 0 = loose ... 10 = strictest. Raise it as a class exercise.
+    level: 5

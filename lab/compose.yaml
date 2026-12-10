@@ -1,0 +1,77 @@
+# The DevOps lab: everything a real team has, running on your laptop.
+#
+#   gitea     -> git hosting + CI/CD UI        http://localhost:3000
+#   runner    -> executes pipeline jobs (Gitea act_runner)
+#   registry  -> stores Docker images           localhost:5000
+#   vps       -> a fake Ubuntu server           ssh :2222, web http://localhost:8080
+#
+# First time: `make setup`. Afterwards: `make up` / `make down`.
+name: devops-lab
+
+services:
+  gitea:
+    image: gitea/gitea:latest
+    environment:
+      USER_UID: 1000
+      USER_GID: 1000
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__security__INSTALL_LOCK: "true"          # skip the install wizard
+      GITEA__server__ROOT_URL: http://localhost:3000/
+      GITEA__server__DOMAIN: localhost
+      GITEA__server__DISABLE_SSH: "true"             # clone over HTTP only
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__actions__ENABLED: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - gitea-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/healthz"]
+      interval: 5s
+      retries: 30
+
+  runner:
+    image: gitea/act_runner:latest
+    depends_on:
+      gitea:
+        condition: service_healthy
+    environment:
+      CONFIG_FILE: /config.yaml
+      GITEA_INSTANCE_URL: http://gitea:3000
+      GITEA_RUNNER_REGISTRATION_TOKEN: ${RUNNER_TOKEN:-}   # written to .env by setup
+      GITEA_RUNNER_NAME: lab-runner
+    volumes:
+      - ./runner/config.yaml:/config.yaml:ro
+      - runner-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock        # jobs run as sibling containers
+
+  registry:
+    image: registry:2
+    ports:
+      - "5000:5000"
+    volumes:
+      - registry-data:/var/lib/registry
+
+  vps:
+    build: ./vps
+    image: lab-vps:latest
+    hostname: vps
+    privileged: true                # needed to run Docker inside it
+    ports:
+      - "2222:22"                   # ssh -p 2222 deploy@localhost
+      - "8080:80"                   # the deployed app
+    volumes:
+      - vps-docker:/var/lib/docker
+      - ./.secrets/deploy_key.pub:/tmp/authorized_keys:ro
+
+  # Not a service: just builds the image that pipeline jobs run in.
+  ci-image:
+    build: ./ci-image
+    image: lab-ci:latest
+    profiles: [build]
+
+volumes:
+  gitea-data:
+  runner-data:
+  registry-data:
+  vps-docker:

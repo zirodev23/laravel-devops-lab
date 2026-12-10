@@ -1,0 +1,74 @@
+# CI: runs on every push / pull request, or manually ("Run workflow" button).
+#
+# Idea: build ONE image with the code + dev dependencies, then run every check
+# inside it. Same image locally (`make ci`) and in the pipeline = no surprises.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CI_IMAGE: app-ci:${{ github.sha }}
+  # vars.* are set in Gitea: repo -> Settings -> Actions -> Variables
+  IMAGE: ${{ vars.REGISTRY }}/${{ github.repository }}
+
+jobs:
+  build:
+    name: Build CI image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build --target ci
+        run: docker build --target ci -t "$CI_IMAGE" .
+
+  lint:
+    name: Lint
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code style (Pint)
+        run: docker run --rm "$CI_IMAGE" vendor/bin/pint --test
+      - name: Dependency vulnerabilities (composer audit)
+        run: docker run --rm "$CI_IMAGE" composer audit --locked
+
+  analyse:
+    name: Static analysis
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Larastan
+        run: docker run --rm "$CI_IMAGE" vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+  test:
+    name: Tests
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: php artisan test
+        run: docker run --rm "$CI_IMAGE" php artisan test
+
+  publish:
+    name: Build & push production image
+    needs: [lint, analyse, test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build --target prod
+        run: docker build --target prod -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" .
+      - name: docker push
+        run: |
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+          echo "Pushed $IMAGE:${{ github.sha }} - deploy it with the Deploy workflow."
+
+  cleanup:
+    name: Clean up
+    needs: [build, lint, analyse, test, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker image rm "$CI_IMAGE" || true

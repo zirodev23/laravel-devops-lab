@@ -1,0 +1,26 @@
+# act_runner config. Full reference: `docker run --rm gitea/act_runner generate-config`
+log:
+  level: info
+
+runner:
+  file: .runner
+  capacity: 1          # one job at a time: easy to follow in the UI
+  timeout: 1h
+  # "runs-on: ubuntu-latest" in a workflow -> run the job in our lab-ci image
+  labels:
+    - "ubuntu-latest:docker://lab-ci:latest"
+
+cache:
+  enabled: false
+
+container:
+  # Jobs share the host's network, so inside a job "localhost:3000" is Gitea,
+  # "localhost:5000" the registry and "localhost:2222" the VPS: exactly what
+  # you use from your own terminal.
+  network: host
+  privileged: false
+  # Use the locally built lab-ci image instead of pulling from Docker Hub
+  force_pull: false
+  # Empty = auto-detect the Docker socket and mount it into job containers,
+  # so jobs can run `docker build`, `docker run`, `docker push`.
+  docker_host: ""

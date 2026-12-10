@@ -1,0 +1,71 @@
+# CD: deploy a production image to the server over SSH.
+# Manual only: Actions -> Deploy -> "Run workflow".
+# Leave "tag" empty to deploy the current commit, or paste an older
+# commit SHA to roll back.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag (commit SHA). Empty = latest commit on this branch"
+        required: false
+        default: ""
+
+jobs:
+  deploy:
+    name: Deploy to VPS
+    runs-on: ubuntu-latest
+    env:
+      SSH_TARGET: ${{ vars.VPS_USER }}@${{ vars.VPS_HOST }}
+      VPS_PORT: ${{ vars.VPS_PORT }}
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose image
+        run: |
+          TAG="${{ inputs.tag }}"
+          TAG="${TAG:-${{ github.sha }}}"
+          # The server reaches the registry by its own hostname (VPS_REGISTRY)
+          echo "IMAGE=${{ vars.VPS_REGISTRY }}/${{ github.repository }}:$TAG" >> "$GITHUB_ENV"
+
+      - name: Set up SSH key
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p "$VPS_PORT" "${{ vars.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Upload compose file
+        run: |
+          ssh -p "$VPS_PORT" "$SSH_TARGET" 'mkdir -p ~/app'
+          scp -P "$VPS_PORT" deploy/compose.prod.yaml "$SSH_TARGET:~/app/compose.yaml"
+
+      - name: Write .env on the server
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          ssh -p "$VPS_PORT" "$SSH_TARGET" 'umask 077 && cat > ~/app/.env' <<EOF
+          IMAGE=$IMAGE
+          APP_KEY=$APP_KEY
+          DB_PASSWORD=$DB_PASSWORD
+          APP_URL=$APP_URL
+          EOF
+
+      - name: Pull & start new version
+        run: |
+          ssh -p "$VPS_PORT" "$SSH_TARGET" '
+            set -e
+            cd ~/app
+            docker compose pull app
+            docker compose up -d --wait
+            docker compose exec -T app php artisan migrate --force
+            docker image prune -f
+          '
+
+      - name: Smoke test
+        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$APP_URL/up" > /dev/null && echo "Live at $APP_URL"

@@ -683,3 +683,7 @@ pajautā pasniedzējam vai meklē "compact WSL vhdx".
 | Deploy krīt pie `docker compose pull` | Šim SHA attēls vēl nav izveidots: pagaidi CI uzdevumu **publish** vai izmanto pilno SHA |
 | `localhost:3000` neatveras | `cd lab && make status`, tad `make up` |
 | Failu īpašnieks mapē `~/projects` ir root | Izpildi komandas caur `make` (tas nodod tavu UID) vai `sudo chown -R $USER: .` |
+
+---
+
+➡️ **Tālāk**: būvē savu Laravel lietotni soli pa solim: [lv-app.md](lv-app.md)

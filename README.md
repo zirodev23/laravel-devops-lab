@@ -63,6 +63,7 @@ make test | make lint | make stan | make ci
 ## Lesson plan
 
 Step-by-step student exercises (in Latvian): [exercises/lv.md](exercises/lv.md)
+Then build a Laravel app step by step (in Latvian): [exercises/lv-app.md](exercises/lv-app.md)
 
 | # | Topic | Students do |
 |---|---|---|

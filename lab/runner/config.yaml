@@ -18,6 +18,9 @@ container:
   # "localhost:5000" the registry and "localhost:2222" the VPS: exactly what
   # you use from your own terminal.
   network: host
+  # Gitea hands jobs its internal URL (http://gitea:3000), which cannot be
+  # resolved from the host network. Point that name at the host loopback.
+  options: "--add-host=gitea:127.0.0.1"
   privileged: false
   # Use the locally built lab-ci image instead of pulling from Docker Hub
   force_pull: false
